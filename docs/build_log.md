@@ -103,12 +103,28 @@ How this project was built with Claude Code: what I asked for, what Claude produ
 
 ## Step 4: Commission invoices and billing checks
 
-- **Date and time:**
-- **What I asked Claude:**
-- **What Claude did:**
-- **What I checked:**
-- **What I changed or pushed back on:**
-- **Result:**
+- **Date and time:** Friday, December 18, 2026, about 2:30 PM
+- **What I asked Claude:** To build commission billing for September to November 2026 from the rules in CLAUDE.md: one invoice line per billed booking (mart.commission_invoice_lines) and one invoice per partner per month (mart.commission_invoices), with exact table names because later steps depend on them. Then six checks: completeness by count and amount, missing bookings, ineligible bookings, duplicates, headers equal to lines, and commission recomputed from the source. Dry run first.
+- **What Claude did:** Built both tables, wrote the six checks in sql/checks/ and ran them. All six passed. Billed totals:
+
+  | Month | Invoices | Invoice lines | Commission |
+  |---|---|---|---|
+  | Sep 2026 | 500 | 3,199,156 | $271,480,237.90 |
+  | Oct 2026 | 500 | 3,306,086 | $280,833,879.26 |
+  | Nov 2026 | 500 | 3,199,141 | $271,609,560.63 |
+  | Total | 1,500 | 9,704,383 | $823,923,677.79 |
+
+- **What I checked:** I verified the billing myself in the BigQuery console, without relying on Claude's checks:
+  - Recomputed commission by month straight from raw.bookings and raw.hotel_partners. My counts and amounts matched the invoices to the cent for all three months.
+  - Counted the invoice lines by month directly from the line table, not the invoice headers. They matched.
+  - Took one booking from each month and compared my own calculation (room revenue × partner rate, rounded to the cent) with the billed amount, and checked the invoice month on each. All three matched.
+  - Checked all 9,704,383 billed lines against the raw data: 0 wrong amounts, 0 wrong months, 0 billed to the wrong partner.
+  - Confirmed 0 ineligible bookings billed (cancelled, no-show or merchant) and 0 bookings billed twice. Since the counts also match, nothing eligible is missing.
+  - Confirmed all 1,500 invoice totals equal the sum of their lines.
+  - My first full-table query failed with an ambiguous column error, because both tables have partner_id. I fixed it by switching from USING to ON with the table named.
+- **What I changed or pushed back on:** Nothing in the billing logic needed changing. Claude saved my verification queries in sql/reports/ask/, which is meant for Step 10, so I noted to keep that folder for reporting questions only.
+- **Result:** $823,923,677.79 of commission billed across 1,500 invoices and 9,704,383 lines, verified independently line by line against the source data.
+  - Saved all six of my verification queries, with their results, in sql/checks/04_my_verification.sql.
 
 ## Step 5: Bank receipts and cash application
 
