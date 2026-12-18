@@ -263,12 +263,30 @@ How this project was built with Claude Code: what I asked for, what Claude produ
 
 ## Step 9: Month-end summary
 
-- **Date and time:**
-- **What I asked Claude:**
+- **Date and time:** Friday, December 18, 2026, about 3:10 PM
+- **What I asked Claude:** To draft a one-page November close summary for a controller in docs/month_end_summary_2026-11.md, using only the results in outputs/ and the check results. It covers the AR rollforward, aging, DSO and its limits, unapplied cash and the "Match cash first" finding, the biggest collection risks, and the control results. Partners are called hotel groups, the only mention of the data's origin is one line saying it's synthetic, and every number has its source file in brackets.
 - **What Claude did:**
+  - Saved the aging, rollforward and a fresh run of every check to outputs/ (aging_summary.csv, rollforward.csv and check_results.csv, using a new script, scripts/run_checks.py) so every number had a file to cite.
+  - Drafted the summary at 499 words: net AR of $497,890,817.33, an AR increase of $193,566,767.92 since August 31, 84.26% of open invoices current, $81,340,400.47 (15.74%) past due, DSO of 54.99 days, and 39 controls passing, including the planted-error test.
+  - Flagged five things for my review, including that H0027 has $1,442,565.24 of unapplied cash against $2,686,341.22 past due, and that H0407 alone is $903,643.77 of the $2,145,122.37 over 120 days, about 42%.
+  - Left out the 13 source data checks from the control count, because they test the designed data mix. They're covered in Step 2 of this log.
 - **What I checked:**
-- **What I changed or pushed back on:**
-- **Result:**
+  - Traced every number in the summary to the file in its brackets, and checked the calculated ones: $516,343,035.87 closing less $322,776,267.95 opening is the $193,566,767.92 increase, and $81,340,400.47 ÷ $516,658,030.48 is 15.74% past due.
+  - Rebuilt the numbers the summary depends on from source data in BigQuery, without using Claude's AR tables or reports. All three matched exactly:
+    - Aging buckets: Current 815 items and $435,317,630.01; 1-30 101 and $37,537,282.82; 31-60 114 and $33,738,408.37; 61-90 61 and $6,112,197.43; 91-120 11 and $1,807,389.48; Over 120 26 and $2,145,122.37; credit memos 12 and -$314,994.61.
+    - Past due: 215 hotel groups, $81,340,400.47, with the top 10 at 35.5%.
+    - Match cash first: 24 hotel groups whose unapplied cash covers their whole past-due balance, $11,429,198.55.
+  - My first version of the past-due query failed because I gave the CTE and a column the same name, so BigQuery read the name as the whole table. I renamed the CTE.
+  - Checked H0027's numbers in outputs/collections_worklist.csv myself, since they came from Claude's notes rather than the draft. The worklist stores unapplied cash as a negative credit (-$1,442,565.24), the same convention as the aging, so the summary states it as $1,442,565.24 of unapplied cash.
+  - Combined with my earlier checks (opening AR, billing, cash, net AR, DSO and unapplied cash), every number in the summary has now been rebuilt by me from the source data.
+  - Saved my queries, with their results, in sql/checks/09_my_verification.sql.
+- **What I changed or pushed back on:** Read it through, kept Claude's wording where it was already plain, and made three edits:
+  - **Concentration:** made clear that the ten largest balances ($27,882,466.91) exclude the 24 hotel groups whose unapplied cash already covers them, so the figure isn't confused with the 35.5% top 10 share across all 215.
+  - **Added a "Partly covered" bullet for H0027:** $2,686,341.22 past due but $1,442,565.24 of unapplied cash, so that cash should be matched first, leaving about $1.24 million actually at risk. Claude had flagged it in its notes but left it out of the draft.
+  - **Oldest large balance:** added that H0407's $903,643.77 is about 42% of everything over 120 days, the kind of concentration a controller would want to see.
+
+  I kept the bracketed sources in the repo version, since tracing every number is the point. A version sent to a controller could move them to footnotes.
+- **Result:** A one-page November close summary in which every number is traced to a source file and was independently rebuilt from the source data.
 
 ## Step 10: Claude as the reporting layer
 
