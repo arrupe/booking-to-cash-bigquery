@@ -5,7 +5,7 @@
 
 -- A. The receipts themselves: count, total, date range and share with no reference.
 --    Result: 1,475 receipts, $648,809,128.41, dated 2026-09-01 to 2026-11-30,
---    [no_reference] with no invoice reference (about 3%). Matched Claude's totals exactly.
+--    36 with no invoice reference (2.4%). Matched Claude's totals exactly.
 SELECT
   COUNT(*) AS receipts,
   SUM(amount) AS total_received,
@@ -18,8 +18,9 @@ FROM `adroit-petal-473200-g7.raw.bank_receipts`;
 -- B. Cash ties out. Receipts with no reference are never auto-applied, so
 --    receipts with a reference should equal total applied, and receipts
 --    without one should equal total unapplied.
---    Result: both matched Claude's applied and unapplied totals to the cent
---    [with_reference $X, no_reference $Y].
+--    Result: with_reference $630,356,909.87 = Claude's applied total;
+--    no_reference $18,452,218.54 = Claude's unapplied total. Both to the cent.
+--    This also proves every referenced receipt found its invoice.
 SELECT
   SUM(IF(COALESCE(invoice_reference, '') != '', amount, 0)) AS with_reference,
   SUM(IF(COALESCE(invoice_reference, '') = '', amount, 0)) AS no_reference
@@ -51,7 +52,7 @@ LIMIT 20;
 --      slow     88 receipts, avg 20.5 days, range 10 to 38
 --    Late payers average under a day because most of their second payments fall
 --    30 to 60 days after the due date, which is after 2026-11-30. Those balances
---    stay open and should show as past due in the Step 6 aging.
+--    stay open and show as past due in the Step 6 aging.
 SELECT
   p.pay_profile,
   COUNT(*) AS receipts,
@@ -65,3 +66,18 @@ JOIN `adroit-petal-473200-g7.raw.hotel_partners` AS p
   ON p.partner_id = i.partner_id
 GROUP BY p.pay_profile
 ORDER BY p.pay_profile;
+
+-- E. No commission invoice was paid more than its amount.
+--    Result: 0 overpaid.
+WITH paid AS (
+  SELECT invoice_reference AS invoice_id, SUM(amount) AS paid
+  FROM `adroit-petal-473200-g7.raw.bank_receipts`
+  WHERE COALESCE(invoice_reference, '') != ''
+  GROUP BY invoice_reference
+)
+SELECT
+  COUNT(*) AS invoices_with_payments,
+  COUNTIF(p.paid > i.invoice_amount_usd) AS overpaid
+FROM paid AS p
+JOIN `adroit-petal-473200-g7.mart.commission_invoices` AS i
+  ON i.invoice_id = p.invoice_id;

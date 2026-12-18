@@ -130,24 +130,55 @@ How this project was built with Claude Code: what I asked for, what Claude produ
 
 - **Date and time:** Friday, December 18, 2026, about 2:40 PM
 - **What I asked Claude:** To simulate bank receipts from September 1 to November 30, 2026 for both the new commission invoices and the legacy open items, based on each partner's payment profile and terms: prompt payers within 5 days of the due date, slow payers 10 to 40 days late, late payers half on time and the rest 30 to 60 days late, and dispute partners short-paying 3% to 8%. A third of legacy items over 120 days past due never get paid, legacy credit memos stay open, about 3% of receipts arrive with no invoice reference, and nothing is dated after November 30. Then to build the cash application using the rule I set in Step 1: receipts with no reference are not auto-applied. They stay unapplied, with a suggested invoice when the amount exactly matches one open item.
-- **What Claude did:** Built raw.bank_receipts (1,475 receipts, $648,809,128.41), staging.bank_receipts, mart.cash_applications and mart.unapplied_cash, and wrote checks that receipts equal applied plus unapplied, no invoice is over-applied, every applied invoice exists, and no receipt is dated after November 30. All checks passed. Applied: [$X]. Unapplied: [$Y] across [N] receipts, [M] of them with a suggested invoice.
+- **What Claude did:** Built raw.bank_receipts (1,475 receipts, $648,809,128.41), staging.bank_receipts, mart.cash_applications and mart.unapplied_cash, and wrote checks that receipts equal applied plus unapplied, no invoice is over-applied, every applied invoice exists, and no receipt is dated after November 30. All checks passed. Applied: $630,356,909.87. Unapplied: $18,452,218.54 across 36 receipts, 29 of them with a suggested invoice.
 - **What I checked:** I verified the cash myself in the BigQuery console:
-  - Receipts: 1,475 for $648,809,128.41, dated September 1 to November 30, with [no_reference] (about 3%) arriving with no invoice reference. The count and amount matched Claude's exactly.
-  - Cash ties out: I split the raw receipts by whether they had a reference. Receipts with a reference equaled Claude's applied total, and receipts without one equaled the unapplied total, to the cent.
+  - Receipts: 1,475 for $648,809,128.41, dated September 1 to November 30, with 36 (2.4%) arriving with no invoice reference. The count and amount matched Claude's exactly.
+  - Cash ties out: I split the raw receipts by whether they had a reference. Receipts with a reference came to $630,356,909.87, equal to Claude's applied total, and receipts without one came to $18,452,218.54, equal to the unapplied total, to the cent. That also proves every referenced receipt found its invoice.
   - Dispute partners: their invoices were short-paid between 3% and 8%, with the difference still open.
-  - [Payment timing by profile: prompt payers paid within about 5 days of the due date, slow payers 10 to 40 days late, and late payers in two parts.]
-- **What I changed or pushed back on:** Nothing. The decision that mattered here was made in Step 1: not auto-applying receipts by amount, so unapplied cash stays visible with a suggested match for the cash application team.
-- **Result:** $648,809,128.41 of receipts applied or held as unapplied cash, tying out exactly to the raw bank data, with short pays and timing behaving as specified.
+  - Payment timing by profile, for the new commission invoices: prompt payers averaged 0.7 days early (range -5 to +5), slow payers 20.5 days late (10 to 38), and dispute partners paid on time but short. Late payers averaged 0.9 days, because most of their second payments are due 30 to 60 days after the due date, which falls after November 30. Those balances stay open and should show up as past due in the Step 6 aging.
+  - Confirmed no commission invoice was paid more than its amount: 0 overpaid.
   - Saved my verification queries, with their results, in sql/checks/05_my_verification.sql.
+- **What I changed or pushed back on:** Nothing. The decision that mattered here was made in Step 1: not auto-applying receipts by amount, so unapplied cash stays visible with a suggested match for the cash application team.
+- **Result:** $648,809,128.41 of receipts: $630,356,909.87 applied and $18,452,218.54 held as unapplied cash, tying out exactly to the raw bank data, with short pays and timing behaving as specified.
 
 ## Step 6: AR open items, aging and rollforward
 
-- **Date and time:**
-- **What I asked Claude:**
-- **What Claude did:**
+- **Date and time:** Friday, December 18, 2026, about 2:50 PM
+- **What I asked Claude:** To build AR as of November 30, 2026 from the legacy open items and the commission invoices, less cash applied: open items with days past due and aging buckets, an aging summary with credits and unapplied cash on separate lines, and a rollforward for September to November starting from the legacy total of $322,776,267.95. Plus checks that the rollforward ties every month, each closing equals the next opening, November's closing equals the open items and aging totals, every item is in exactly one bucket, and every open balance equals original minus applied.
+- **What Claude did:** Built mart.ar_open_items, mart.ar_aging and mart.ar_rollforward, and the five checks. All five passed. Closing AR is built item by item at each month-end, separately from the monthly totals, so a zero difference is a real test.
+
+  Rollforward:
+
+  | Month | Opening | Billed | Cash applied | Closing |
+  |---|---|---|---|---|
+  | Sep 2026 | $322,776,267.95 | $271,480,237.90 | $121,432,421.63 | $472,824,084.22 |
+  | Oct 2026 | $472,824,084.22 | $280,833,879.26 | $256,268,490.96 | $497,389,472.52 |
+  | Nov 2026 | $497,389,472.52 | $271,609,560.63 | $252,655,997.28 | $516,343,035.87 |
+
+  Aging as of November 30, 2026:
+
+  | Bucket | Items | Amount | % of invoices |
+  |---|---|---|---|
+  | Current | 815 | $435,317,630.01 | 84.26% |
+  | 1-30 | 101 | $37,537,282.82 | 7.27% |
+  | 31-60 | 114 | $33,738,408.37 | 6.53% |
+  | 61-90 | 61 | $6,112,197.43 | 1.18% |
+  | 91-120 | 11 | $1,807,389.48 | 0.35% |
+  | Over 120 | 26 | $2,145,122.37 | 0.42% |
+  | **Open invoices** | **1,128** | **$516,658,030.48** | |
+  | Credit memos | 12 | -$314,994.61 | |
+  | Unapplied cash | 36 | -$18,452,218.54 | |
+  | **Net AR** | | **$497,890,817.33** | |
+
 - **What I checked:**
-- **What I changed or pushed back on:**
-- **Result:**
+  - Worked out the rollforward myself from totals I had already verified: opening AR of $322,776,267.95 (Step 3), plus $823,923,677.79 billed (Step 4), less $630,356,909.87 of cash applied (Step 5) equals $516,343,035.87. That matched Claude's November closing exactly.
+  - Tied the cash between steps: $648,809,128.41 of receipts less $630,356,909.87 applied leaves $18,452,218.54, exactly the unapplied cash in the aging.
+  - Added up the aging buckets: $516,658,030.48 of open invoices, less credits of $314,994.61, equals the rollforward closing of $516,343,035.87. Less unapplied cash, net AR is $497,890,817.33.
+  - Past due is $81,340,400.47, or 15.74% of open invoices. That includes the late payers' second payments due after November 30, which showed up as past due as I expected from Step 5.
+  - Noted that 29 of the 36 unapplied receipts ($15,656,575.77) have a suggested invoice. Applying them would lower open invoices and unapplied cash equally, so net AR wouldn't change, but the aging would look better.
+- **What I changed or pushed back on:** Nothing. One design point I confirmed: for legacy items, original_amount_usd is the balance brought forward on August 31, since some were partly paid before then, and the amount first billed is kept separately in invoice_face_amount_usd.
+- **Result:** Net AR of $497,890,817.33 as of November 30, 2026, with the rollforward tying to zero every month and to totals verified in earlier steps.
+  - Rebuilt the rollforward in one BigQuery query from the three source tables, without using Claude's AR tables: $516,343,035.87, matching exactly. Saved in sql/checks/06_my_verification.sql.
 
 ## Step 7: Planted-error reconciliation test
 
