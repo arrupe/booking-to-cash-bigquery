@@ -182,12 +182,36 @@ How this project was built with Claude Code: what I asked for, what Claude produ
 
 ## Step 7: Planted-error reconciliation test
 
-- **Date and time:**
-- **What I asked Claude:**
-- **What Claude did:**
+- **Date and time:** Friday, December 18, 2026, about 3:00 PM
+- **What I asked Claude:** To prove the billing checks work by planting three errors in a copy of the invoice lines (test.commission_invoice_lines_planted), chosen so the line count and total commission stay exactly the same, all on one invoice so the monthly totals and that invoice's total don't change either: remove a valid line (A), bill another line twice with the same amount (B), and replace a valid line (C) with a cancelled booking (D) of the same amount. Then to run test copies of the Step 4 checks against it, without touching the real tables.
+- **What Claude did:** Planted all three errors on invoice INV-H0025-202610 and recorded them in checks.planted_errors:
+
+  | | Booking ID | What was done | Commission |
+  |---|---|---|---|
+  | A | B20261009-196721 | Valid line removed | $58.24 |
+  | B | B20261031-174533 | Valid line billed a second time | $58.24 |
+  | C | B20261019-070741 | Valid line removed, replaced by D | $31.81 |
+  | D | B20261025-030259 | Cancelled booking billed in place of C | $31.81 |
+
+  Then ran the six checks against the real table and the planted copy side by side:
+
+  | Check | Real table | Planted copy | Planted copy details |
+  |---|---|---|---|
+  | Count and amount, by month | PASS | PASS | difference 0 / $0.00 in all three months |
+  | Invoice headers equal lines | PASS | PASS | 0 of 1,500 mismatched |
+  | Commission recomputed | PASS | PASS | 0 wrong amounts |
+  | Missing bookings | PASS | **FAIL** | 2 missing (A and C) |
+  | Ineligible lines | PASS | **FAIL** | 1 cancelled (D) |
+  | Billed more than once | PASS | **FAIL** | 1 duplicated (B) |
+
+  Invoice INV-H0025-202610 had 33,132 lines and $2,291,207.95 in both tables, and all invoices totaled 9,704,383 lines and $823,923,677.79 in both.
 - **What I checked:**
-- **What I changed or pushed back on:**
-- **Result:**
+  - Ran my own query in the BigQuery console, comparing the planted copy directly with the eligible bookings in the raw data, without using Claude's test files. It returned exactly the four planted bookings and nothing else: A and C missing, B billed twice, D not eligible.
+  - Confirmed with Claude that the real mart tables weren't changed (same row counts, sizes and modified times).
+- **What I learned from it:** Every total-level control passed on bad data, including the recompute check, because the planted lines were priced correctly. Recomputing commission proves the pricing, not that the right bookings were billed. Zero variance at the total level doesn't prove a reconciliation is complete. Row-level checks in both directions, for missing, duplicate and ineligible items, are what catch errors that offset each other.
+- **What I changed or pushed back on:** I designed the test so all three errors landed on the same invoice, which keeps even the invoice total unchanged and makes the summary checks as convincing as possible.
+- **Result:** Summary reconciliation showed zero variance by count and amount, while the row-level checks caught all four affected bookings and nothing else.
+  - Saved my query, with its result, in sql/checks/07_my_verification.sql.
 
 ## Step 8: Reports
 
