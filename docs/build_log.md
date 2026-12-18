@@ -290,10 +290,22 @@ How this project was built with Claude Code: what I asked for, what Claude produ
 
 ## Step 10: Claude as the reporting layer
 
-- **Date and time:**
-- **Questions I asked:**
-- **What Claude answered and the queries it used:**
+- **Date and time:** Friday, December 18, 2026, about 3:20 PM
+- **What I set up:** Switched Claude to answering business questions in plain English, following the reporting-layer rules in CLAUDE.md: query only the mart and checks tables, dry run first, answer in a few sentences using only numbers from the result, show and save every query in sql/reports/ask/, and say so if the data can't answer. First, I had Claude move my earlier verification queries out of sql/reports/ask/, so that folder only holds reporting questions.
+- **Questions I asked, and what Claude answered:**
+  1. **Which ten hotel groups have the most past-due AR, and which of them also have unapplied cash we haven't matched?** H0013 leads at $3,797,519.61, followed by H0043 and H0047. Two of the ten have unapplied cash: H0047's single receipt of $3,191,424.85 equals its full past due and has a suggested match, and H0027 has $1,442,565.24 against $2,686,341.22 past due with no suggested invoice, so someone needs to find out what it was for. Saved as sql/reports/ask/top_ten_past_due_with_unapplied_cash.sql.
+  2. **How much unapplied cash arrived in the last five days of November, and which hotel groups does it belong to?** $960,982.92 in four receipts from H0260, H0258, H0435 and H0191, from November 26 to 30. Three have a suggested invoice; the largest, $346,215.56 from H0435, doesn't and needs a manual review.
+  3. **If we matched the unapplied cash for the 24 "Match cash first" hotel groups today, what would past-due AR, net AR and DSO be?** Past due would fall from $81,340,400.47 to $69,911,201.92 (15.74% to 13.84% of open invoices), and unapplied cash would drop to $7,023,019.99. Net AR stays at $497,890,817.33 and DSO at 54.99 days, because both already take unapplied cash off. Claude explained that matching shows which invoices are really still owed but doesn't bring in new money. It also gave a safer figure on its own, $70,099,697.90, using only exact matches, because the full scenario assumes two receipts with no suggested match (H0435 and H0293) belong to those groups' past-due invoices, and the data doesn't show that.
+  4. **What was our DSO in November last year?** Claude said it couldn't answer, because the data starts with the August 31, 2026 balance. It explained why the legacy open items can't stand in for last year's AR, listed what it would need from the old billing system, and didn't run or save a query.
 - **What I checked:**
-- **What I changed or pushed back on:**
+  - Question 1: the ten balances add up to $28,869,424.20, which is 35.5% of the $81,340,400.47 past due, matching my own independent top 10 check from Step 9. The amounts for H0013, H0043, H0047 and H0027 match the worklist and the month-end summary.
+  - Question 2: ran my own query on the raw bank receipts (no invoice reference, dated November 26 to 30) and got the same four receipts and $960,982.92.
+  - Question 3: worked out the answer before asking: $81,340,400.47 less the $11,429,198.55 covered by unapplied cash is $69,911,201.92, and net AR and DSO shouldn't move. Claude matched all three, and its two scenarios are consistent with each other (the $188,495.98 gap is the same in past due and in unapplied cash left).
+  - Question 4: confirmed Claude gave no number for a period that isn't in the data.
+  - Every query used only mart tables, with dry runs of 60 KB or less.
+- **What I learned from it:**
+  - Only $960,982.92 of the $18,452,218.54 unapplied cash (about 5%) arrived in the last five days of the month. Most of it is older receipts, up to 89 days, that haven't been matched, which points to a cash application backlog rather than month-end timing.
+  - Set up with clear rules, Claude works as a reporting layer: it answers from the reporting tables, shows the query behind every number, separates what the data proves from what an assumption adds, and says when the data can't answer instead of guessing.
+- **What I changed or pushed back on:** Nothing. Each answer matched my own checks, and on question 3 Claude flagged an assumption in my scenario before I did.
 
 ## What I learned
