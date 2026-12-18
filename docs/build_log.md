@@ -1,9 +1,9 @@
 # Build log
-
+ 
 How this project was built with Claude Code: what I asked for, what Claude produced, what I checked, and what I changed. Written as I went.
-
+ 
 ## Step 1: Plan
-
+ 
 - **Date and time:** Friday, December 18, 2026, about 1:55 PM
 - **What I asked Claude:** To read CLAUDE.md, the README and the architecture page, then propose a step-by-step build plan with the checks for each step, without creating or running anything.
 - **What Claude did:** Proposed a 10-step plan with the tables for each step, a control check list per step, and four decisions for me: how to handle payments with no remittance, credits, the DSO formula and the data mix.
@@ -14,24 +14,24 @@ How this project was built with Claude Code: what I asked for, what Claude produ
   - Claude's data mix (5% no-shows, commissions up to 25%) wasn't realistic. I kept my own spec.
   - Approved the credits approach and the DSO formula as proposed.
 - **Result:** Plan approved with changes.
-
+ 
 ## Step 2: Generate partners and bookings
-
+ 
 - **Date and time:** Friday, December 18, 2026, about 2:00 PM
 - **What I asked Claude:** To generate 500 hotel partners and 200,000 bookings for every check-out date from September 1 to November 30, 2026, using hashing instead of RAND() so the data rebuilds the same way, clustered rather than partitioned because of the sandbox limits, and never showing guest emails.
 - **What Claude did:** Wrote two SQL files that generate the partners and 18.2 million bookings inside BigQuery. Dry ran both at 0 bytes (generating data doesn't scan any existing table), then built them. Added a file of 13 source checks.
 - **What I checked:**
   - Ran my own count in the BigQuery console: 18,200,000 rows.
   - Had Claude rebuild the bookings table and compare before and after, with query caching off so the second read came from the new table. Everything matched exactly:
-
+ 
     | | Row count | Total room revenue | Row fingerprint |
     |---|---|---|---|
     | Before | 18,200,000 | $11,031,359,644.39 | 3047008019299613497 |
     | After | 18,200,000 | $11,031,359,644.39 | 3047008019299613497 |
-
+ 
     The fingerprint hashes every column except guest_email, so the data is repeatable down to the row, which matters because the sandbox deletes tables after 60 days.
   - Checked the mix against my spec. Everything landed within 0.03 points:
-
+ 
     | Measure | Spec | Actual |
     |---|---|---|
     | Agency | 62% | 62.003% |
@@ -40,13 +40,13 @@ How this project was built with Claude Code: what I asked for, what Claude produ
     | Cancelled | 12% | 12.003% |
     | No-show | 2% | 2.002% |
     | Top 50 partners' share | 50% | 50.029% |
-
+ 
   - Noted the query sizes: the totals check scanned up to 1.69 GB and the mix check 0.49 GB, both dry run before running.
   - Read through the 13 checks in sql/checks/02_sources.sql so I know what each one tests.
 - **What I changed or pushed back on:** Claude pointed out that the top 50 partners average about 2,000 bookings a day each, which fits a hotel group better than a single hotel. I decided to describe partners as hotel groups in the README so the numbers make sense.
 - **Result:** 13 of 13 source checks passed, the rebuild matched exactly, and the mix matched the spec:
-
-'''
+ 
+```
 +----------+-----------------------------------------------------+-----------------------------------------------------------+--------+
 | check_no |                     check_name                      |                          actual                           | result |
 +----------+-----------------------------------------------------+-----------------------------------------------------------+--------+
@@ -64,16 +64,42 @@ How this project was built with Claude Code: what I asked for, what Claude produ
 |       12 | Bookings: nightly rate 70 to 400                    | 70 to 400                                                 | PASS   |
 |       13 | Bookings: dates consistent, lead time 0 to 90 days  | 0 bad rows                                                | PASS   |
 +----------+-----------------------------------------------------+-----------------------------------------------------------+--------+
-'''
-
+```
+ 
 ## Step 3: Clean and load the legacy Excel file
-
-- **Date and time:**
+ 
+- **Date and time:** Friday, December 18, 2026, about 2:20 PM
 - **What I asked Claude:**
+  1. To inspect data/legacy_open_ar_2026-08-31.xlsx with Python without loading anything, and report the real header row, every non-data row, the footer totals, and every data quality problem with a count.
+  2. Then to write a cleaning script that stops with an error if the cleaned total or count doesn't match the footer, load it to BigQuery, and confirm the totals and partner IDs there.
 - **What Claude did:**
+  - Its first inspection script failed because it used an openpyxl property that doesn't exist (`state` instead of `sheet_state`). It was fixed and rerun.
+  - Wrote a read-only inspection script (scripts/inspect_legacy_ar.py) and mapped the file: one sheet, 1,752 rows, the header in row 5 repeated on each of 6 pages, 717 invoice and credit memo lines, 500 partner subtotals, 508 blank rows, and a 3-row footer.
+  - Found every problem I had planted:
+    - 98 nonstandard partner IDs: extra spaces, lowercase, hyphens and missing leading zeros
+    - 75 partner names with extra spaces
+    - 152 dates stored as text, in two formats
+    - Amounts stored as text with $ and commas, 6 credits in parentheses, and 3 credits with a trailing minus sign
+    - 6 zero-balance lines
+    - 3 lines repeated at page breaks: L-41243, L-41460 and L-41467
+  - Showed how the file ties to its footer:
+ 
+    | | Lines | Original | Open |
+    |---|---|---|---|
+    | All lines | 717 | 378,420,458.14 | 323,332,683.39 |
+    | Less 3 repeated lines | 714 | 377,864,042.70 | 322,776,267.95 |
+    | Less 6 zero-balance lines | 708 | 374,481,926.15 | 322,776,267.95 |
+    | Footer | 708 | 374,481,926.15 | 322,776,267.95 |
+ 
+  - Wrote scripts/clean_legacy_ar.py. It standardizes partner IDs to the H0000 format, trims names, converts text dates and amounts (credits negative), drops the non-data rows, the 6 zero-balance lines and the 3 repeated lines, and writes data/clean/legacy_open_ar.csv. The script stops with an error if the cleaned total or count doesn't match the footer.
+  - Loaded the file to raw.legacy_open_ar and then staging.legacy_open_ar, and confirmed the BigQuery totals and partner IDs. Every check passed.
 - **What I checked:**
-- **What I changed or pushed back on:**
-- **Result:**
+  - Compared Claude's findings to my answer key. The totals, counts and duplicate invoice numbers matched exactly. The one difference, 137 text amounts against my 134, comes from the 3 repeated lines being counted twice.
+  - Confirmed that leaving the repeated lines in would overstate opening AR by $556,415.44.
+  - Ran my own count and total on staging.legacy_open_ar in the BigQuery console: 708 items and $322,776,267.95, matching the Excel footer exactly. (My first query used the wrong column name; BigQuery suggested open_amount_usd.)
+  - Every partner_id matched the partner master.
+- **What I changed or pushed back on:** Nothing. The inspection was complete, and the cleaned data tied to the footer on the first load.
+- **Result:** Legacy open AR of $322,776,267.95 across 708 items loaded and tied to the source file's footer, by count and amount.
 
 ## Step 4: Commission invoices and billing checks
 
