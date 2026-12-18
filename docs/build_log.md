@@ -215,12 +215,51 @@ How this project was built with Claude Code: what I asked for, what Claude produ
 
 ## Step 8: Reports
 
-- **Date and time:**
-- **What I asked Claude:**
-- **What Claude did:**
+- **Date and time:** Friday, December 18, 2026, about 3:05 PM
+- **What I asked Claude:** To write three reports as of November 30, 2026, saving each query in sql/reports/ and each result as a CSV in outputs/:
+  1. DSO, using the formula agreed in Step 1, plus a monthly trend
+  2. Unapplied cash by receipt, with age and suggested invoice
+  3. A collections worklist by partner, ranked by past-due amount, with a suggested next action from rules I set: short-paid invoice open, dispute review; over 60 days, escalate to the partner manager; 31 to 60 days, call; 1 to 30 days, reminder email
+
+  I told Claude not to use pay_profile in the worklist, since that column is the answer key from my simulation and a real collections team would only see payment behavior. I also asked for checks that each report ties to the Step 6 tables.
+- **What Claude did:** Wrote and ran the reports and the tie-out checks, which read the saved CSVs. To prove the checks work, it also ran the worklist check against a copy cut to 100 rows, and it failed as it should.
+  - **DSO:** November DSO of 54.99 days ($497,890,817.33 net AR ÷ $823,923,677.79 billed × 91 days). Monthly trend:
+
+    | Month-end | Net AR | Month's billing | Days | DSO |
+    |---|---|---|---|---|
+    | Sep 30 | $470,567,320.81 | $271,480,237.90 | 30 | 52.00 |
+    | Oct 31 | $486,145,360.10 | $280,833,879.26 | 31 | 53.66 |
+    | Nov 30 | $497,890,817.33 | $271,609,560.63 | 30 | 54.99 |
+
+    Limits: three points only show a direction; invoices are dated the last day of the month, so DSO can't fall much below one month; and each month's AR includes older legacy balances but is divided by one month's billing.
+  - **Unapplied cash:** 36 receipts totaling $18,452,218.54, from 1 to 89 days old, 29 with a suggested invoice.
+  - **Collections worklist:** 215 partners with $81,340,400.47 past due; the top 10 owe 35.5% of it. "Short-paid" means money came in and 10% or less of the billed amount is left, or the legacy note says short pay or disputed. Invoices paid about halfway, from the late payers, aren't sent to dispute review.
 - **What I checked:**
+  - Worked out November DSO on a calculator before looking at Claude's number: $497,890,817.33 ÷ $823,923,677.79 × 91 = 54.99 days. It matched.
+  - Rebuilt the DSO in BigQuery from the source tables, using opening AR plus billed less all cash received, without Claude's AR tables: net AR $497,890,817.33 and 55.0 days (54.99 unrounded).
+  - Rebuilt unapplied cash from the raw receipts with no invoice reference: 36 receipts, $18,452,218.54, the oldest 89 days old, matching the report.
+  - Rebuilt the past-due balance from the invoices and receipts directly: $81,340,400.47 across 215 partners, matching the aging and the worklist.
+  - Confirmed the updated worklist still adds up: the five actions total 215 partners and $81,340,400.47.
+  - Saved my verification queries, with their results, in sql/checks/08_my_verification.sql.
 - **What I changed or pushed back on:**
-- **Result:**
+  - Claude found that 24 of the 215 partners already had unapplied cash covering their entire past-due balance, including the #3 partner on the list (H0047, $3,191,424.85). The first version of the worklist would have sent collectors after partners who had already paid. I added a "Match cash first" action ahead of all the others, so cash application clears those balances before anyone contacts the partner. It moved 24 partners and $11,429,198.55 of past due, including 13 of the 24 partners that had been marked for escalation.
+  - Dispute review was the first rule, which could hide older debt. I asked for a flag on dispute partners with balances over 60 days. It turned out every one of the 58 had some, so the flag didn't separate them. The over_60_usd column, showing the amount over 60 days for every partner ($2,441,088.91 for the dispute partners), is the more useful one for sorting.
+  - Kept pay_profile out of the worklist rules, so the report only uses what a real collections team could see.
+  - Reviewed one partner by hand: H0435 moved to "Match cash first" because its $346,215.56 of unapplied cash is more than its $22,976.20 past due. But that receipt has no suggested invoice and is far larger than the balance, so it may belong to something else, like another partner's payment or a prepayment. It needs a cash application review before being treated as paid. The other 23 partners each have at least one receipt with a suggested invoice.
+
+  Worklist after the changes:
+
+  | Next action | Partners | Past due | Change in partners |
+  |---|---|---|---|
+  | Match cash first | 24 | $11,429,198.55 | +24 |
+  | Dispute review | 58 | $6,676,108.67 | -1 |
+  | Escalate to partner manager | 11 | $3,307,173.50 | -13 |
+  | Call | 59 | $29,490,890.60 | -7 |
+  | Reminder email | 63 | $30,437,029.15 | -3 |
+  | **Total** | **215** | **$81,340,400.47** | |
+
+  All five checks passed after the change, including a new one that re-tests every partner's action against the rules from the saved CSV.
+- **Result:** DSO of 54.99 days, $18,452,218.54 of unapplied cash and $81,340,400.47 past due across 215 partners, each rebuilt independently from the source data and matched to the reports. The worklist now clears unapplied cash before any collections contact, with one partner flagged for manual review.
 
 ## Step 9: Month-end summary
 
