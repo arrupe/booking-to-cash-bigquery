@@ -309,3 +309,9 @@ How this project was built with Claude Code: what I asked for, what Claude produ
 - **What I changed or pushed back on:** Nothing. Each answer matched my own checks, and on question 3 Claude flagged an assumption in my scenario before I did.
 
 ## What I learned
+
+- **Totals can tie while the detail is wrong.** In the planted-error test, every total-level check passed on bad data, including the commission recompute, because the bad lines were priced correctly. Only row-level checks in both directions caught the errors.
+- **Claude is fast, but every step needs checking.** It made a wrong assumption about September billing and wrote a script with a property that doesn't exist. Both were easy to catch because I checked each step before moving on.
+- **The strongest check is my own query against the source.** At every step I rebuilt the key numbers from the raw tables, without using Claude's tables, and they matched to the cent.
+- **Match unapplied cash before collections.** The first worklist would have sent collectors after 24 hotel groups whose payments had already arrived but weren't matched.
+- **With clear rules, Claude works as a reporting layer.** It answered business questions from the reporting tables, showed the query behind every number, flagged an assumption in my own scenario, and said so when the data couldn't answer instead of guessing.
