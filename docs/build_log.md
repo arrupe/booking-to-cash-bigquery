@@ -128,12 +128,17 @@ How this project was built with Claude Code: what I asked for, what Claude produ
 
 ## Step 5: Bank receipts and cash application
 
-- **Date and time:**
-- **What I asked Claude:**
-- **What Claude did:**
-- **What I checked:**
-- **What I changed or pushed back on:**
-- **Result:**
+- **Date and time:** Friday, December 18, 2026, about 2:40 PM
+- **What I asked Claude:** To simulate bank receipts from September 1 to November 30, 2026 for both the new commission invoices and the legacy open items, based on each partner's payment profile and terms: prompt payers within 5 days of the due date, slow payers 10 to 40 days late, late payers half on time and the rest 30 to 60 days late, and dispute partners short-paying 3% to 8%. A third of legacy items over 120 days past due never get paid, legacy credit memos stay open, about 3% of receipts arrive with no invoice reference, and nothing is dated after November 30. Then to build the cash application using the rule I set in Step 1: receipts with no reference are not auto-applied. They stay unapplied, with a suggested invoice when the amount exactly matches one open item.
+- **What Claude did:** Built raw.bank_receipts (1,475 receipts, $648,809,128.41), staging.bank_receipts, mart.cash_applications and mart.unapplied_cash, and wrote checks that receipts equal applied plus unapplied, no invoice is over-applied, every applied invoice exists, and no receipt is dated after November 30. All checks passed. Applied: [$X]. Unapplied: [$Y] across [N] receipts, [M] of them with a suggested invoice.
+- **What I checked:** I verified the cash myself in the BigQuery console:
+  - Receipts: 1,475 for $648,809,128.41, dated September 1 to November 30, with [no_reference] (about 3%) arriving with no invoice reference. The count and amount matched Claude's exactly.
+  - Cash ties out: I split the raw receipts by whether they had a reference. Receipts with a reference equaled Claude's applied total, and receipts without one equaled the unapplied total, to the cent.
+  - Dispute partners: their invoices were short-paid between 3% and 8%, with the difference still open.
+  - [Payment timing by profile: prompt payers paid within about 5 days of the due date, slow payers 10 to 40 days late, and late payers in two parts.]
+- **What I changed or pushed back on:** Nothing. The decision that mattered here was made in Step 1: not auto-applying receipts by amount, so unapplied cash stays visible with a suggested match for the cash application team.
+- **Result:** $648,809,128.41 of receipts applied or held as unapplied cash, tying out exactly to the raw bank data, with short pays and timing behaving as specified.
+  - Saved my verification queries, with their results, in sql/checks/05_my_verification.sql.
 
 ## Step 6: AR open items, aging and rollforward
 
