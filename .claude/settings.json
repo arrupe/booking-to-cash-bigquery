@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bq ls)",
+      "Bash(bq ls *)",
+      "Bash(bq show *)",
+      "Bash(bq query --dry_run *)",
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git log *)"
+    ],
+    "deny": [
+      "Bash(bq rm *)",
+      "Bash(git push *)",
+      "Read(~/.config/gcloud/**)",
+      "Read(./.env)"
+    ]
+  }
+}
